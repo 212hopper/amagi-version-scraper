@@ -1,0 +1,20 @@
+services:
+  dashboard:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3003:3003"
+    volumes:
+      - ack-data:/app/data
+    environment:
+      AMAGI_USERNAME: ${AMAGI_USERNAME}
+      AMAGI_PASSWORD: ${AMAGI_PASSWORD}
+      SNAPSHOT_URLS: ${SNAPSHOT_URLS:-}
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-300}
+      LISTEN_PORT: "3003"
+      TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
+      ACK_FILE: /app/data/acks.json
+      DEMO_FAKE_ALARM: ${DEMO_FAKE_ALARM:-}
+
+volumes:
+  ack-data:

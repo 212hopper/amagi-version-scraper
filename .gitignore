@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+snapshot.json
+data/acks.json
+.idea/
+.vscode/

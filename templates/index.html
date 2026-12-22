@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="60">
+  <title>Amagi players</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000000;
+      --panel: #161616;
+      --border: #6f6f6f;
+      --text: #ffffff;
+      --muted: #b1b1b1;
+      --footer: #6f6f6f;
+      --accent: #fffa00;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 24px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    h1 { font-size: 1.15rem; margin: 0; font-weight: 600; }
+    h2 { font-size: 1rem; margin: 28px 0 10px; color: var(--accent); }
+    h2 .age { color: var(--footer); font-weight: 500; font-size: 0.85rem; margin-left: 10px; }
+    .meta { color: var(--footer); font-size: 0.9rem; }
+    .ok { color: var(--text); }
+    .bad { color: var(--accent); }
+    .warn { color: var(--accent); }
+    button, .btn {
+      background: var(--accent);
+      color: #000000;
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    .notice {
+      padding: 12px 14px;
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      background: var(--panel);
+      margin-bottom: 12px;
+    }
+    button.secondary {
+      background: var(--panel);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+    main { padding: 20px 24px 48px; }
+    .banner, .alarm {
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel);
+      margin-bottom: 12px;
+    }
+    .alarm.open { border-color: var(--accent); }
+    .alarm.acked { border-color: var(--footer); }
+    .alarm h3 { margin: 0 0 6px; font-size: 0.98rem; color: var(--accent); }
+    .ack-form {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-top: 10px;
+      max-width: 640px;
+    }
+    .ack-form label {
+      display: grid;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    input[type="text"], textarea {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font: inherit;
+      width: 100%;
+    }
+    textarea { min-height: 72px; resize: vertical; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    tr.row-alarm td {
+      background: #3a3800;
+      border-bottom-color: var(--accent);
+    }
+    tr.row-alarm td:first-child {
+      box-shadow: inset 4px 0 0 var(--accent);
+    }
+    tr.alarm-open {
+      cursor: pointer;
+    }
+    tr.alarm-open:hover td {
+      background: #4a4600;
+    }
+    .mitigation-status {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .mono { font-family: ui-monospace, Consolas, monospace; }
+    .missing { color: var(--accent); font-weight: 600; }
+    button.small { padding: 5px 10px; font-size: 0.82rem; }
+    dialog {
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--text);
+      width: min(520px, 92vw);
+      padding: 18px;
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
+    dialog h3 { margin: 0 0 10px; color: var(--accent); }
+    .note-list { margin: 0 0 12px; padding: 0; list-style: none; }
+    .note-list li { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .note-list strong { display: block; white-space: pre-wrap; }
+    .add-note-toggle { margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Online players</h1>
+      <div class="meta">Blue · Green · Red · Yellow · Linear</div>
+    </div>
+    <form method="post" action="/refresh" data-busy="Refreshing…">
+      <button type="submit">Refresh now</button>
+    </form>
+  </header>
+  <main>
+    {% if notice == "sent" %}
+    <div class="notice" role="status">Mitigation saved. Teams reply is sending in the background.</div>
+    {% elif notice == "duplicate" %}
+    <div class="notice" role="status">That mitigation was already sent a moment ago — extra clicks were ignored.</div>
+    {% endif %}
+    <div class="banner">
+      {% if new_alarms %}
+        <strong class="bad">{{ new_alarms | length }} new incorrect instance type{% if new_alarms | length != 1 %}s{% endif %}{% if teams_enabled %} (not yet on Teams){% endif %}</strong>
+      {% elif tracked_alarms %}
+        <strong class="ok">No new instance-type alarms</strong>
+        <span class="meta"> · {{ tracked_alarms | length }} still online, posted to Teams</span>
+      {% else %}
+        <strong class="ok">No incorrect instance types</strong>
+      {% endif %}
+      <div class="meta">
+        Last fetch (UTC): {{ status.fetched_at or "—" }}
+        · {{ status.ok_count }}/{{ status.system_count }} systems
+        · Poll interval: {{ poll_interval }}s
+        · Page auto-reloads every 60s
+      </div>
+    </div>
+
+    <h2 id="alarms">Incorrect instance type</h2>
+    {% if alarm_rows %}
+    <table>
+      <thead>
+        <tr>
+          <th>System</th>
+          <th>Channel</th>
+          <th>Primary instance</th>
+          <th>Primary video</th>
+          <th>Secondary instance</th>
+          <th>Secondary video</th>
+          <th>Mitigation</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for alarm in alarm_rows %}
+        <tr class="row-alarm alarm-open"
+            title="Click to view and add mitigation notes"
+            data-key="{{ alarm.key }}"
+            data-title="{{ alarm.system_label }} · {{ alarm.feed }}">
+          <td>{{ alarm.system_label }}</td>
+          <td class="mono">{{ alarm.feed }}</td>
+          <td class="mono">{% if alarm.primary %}{{ alarm.primary.node_type or "—" }}{% else %}<span class="missing">missing</span>{% endif %}</td>
+          <td class="mono">{% if alarm.primary %}{{ alarm.primary.video_mode or "—" }}{% else %}—{% endif %}</td>
+          <td class="mono">{% if alarm.secondary %}{{ alarm.secondary.node_type or "—" }}{% else %}<span class="missing">missing</span>{% endif %}</td>
+          <td class="mono">{% if alarm.secondary %}{{ alarm.secondary.video_mode or "—" }}{% else %}—{% endif %}</td>
+          <td>
+            {% if alarm.note_count %}
+              <span class="ok mitigation-status">{{ alarm.last_mitigation.acked_by }}</span>
+              <div class="meta">{{ alarm.note_count }} note{% if alarm.note_count != 1 %}s{% endif %} — click to read</div>
+            {% else %}
+              <span class="bad mitigation-status">None</span>
+              <div class="meta">click to add</div>
+            {% endif %}
+          </td>
+          <td>
+            <button type="button" class="small">
+              {% if alarm.note_count %}View notes{% else %}Add note{% endif %}
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="meta">No progressive players on a disallowed instance type.</p>
+    {% endif %}
+
+    <dialog id="mitigation-modal">
+      <h3 id="modal-title">Mitigation</h3>
+      <ul class="note-list" id="modal-notes"></ul>
+      <form class="ack-form" method="post" action="/ack" data-busy="Sending…">
+        <input type="hidden" name="key" id="modal-key" value="">
+        <p class="meta" id="add-note-heading">Add another note</p>
+        <label>
+          What did you do to mitigate this?
+          <textarea name="note" required placeholder="This is sent as a Teams reply"></textarea>
+        </label>
+        <label>
+          Your name
+          <input type="text" name="acked_by" required placeholder="Name">
+        </label>
+        <button type="submit">Send mitigation</button>
+        <button type="button" class="secondary" id="modal-close">Close</button>
+      </form>
+    </dialog>
+
+    {% for label, rows in grouped.items() %}
+    <h2>
+      {{ label }}
+      <span class="age">{{ (core_meta.get(label) or {}).get("age", "age unknown") }}</span>
+      {% if core_meta.get(label) and not core_meta[label].ok %}
+        <span class="bad">refresh failed</span>
+      {% endif %}
+    </h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Channel</th>
+          <th>Primary instance</th>
+          <th>Primary video</th>
+          <th>Secondary instance</th>
+          <th>Secondary video</th>
+          <th>Verdict</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr class="{% if row.has_alarm %}row-alarm{% endif %}">
+          <td>
+            <div class="mono">{{ row.feed }}</div>
+            {% if row.has_alarm %}<div class="bad">alarm</div>{% endif %}
+          </td>
+          <td class="mono">
+            {% if row.primary %}{{ row.primary.node_type or "—" }}
+            <div class="meta">{{ row.primary.status }} · {{ row.primary.pool }}</div>
+            {% else %}<span class="missing">missing</span>{% endif %}
+          </td>
+          <td class="mono">{% if row.primary %}{{ row.primary.video_mode or "—" }}{% else %}—{% endif %}</td>
+          <td class="mono">
+            {% if row.secondary %}{{ row.secondary.node_type or "—" }}
+            <div class="meta">{{ row.secondary.status }} · {{ row.secondary.pool }}</div>
+            {% else %}<span class="missing">missing</span>{% endif %}
+          </td>
+          <td class="mono">{% if row.secondary %}{{ row.secondary.video_mode or "—" }}{% else %}—{% endif %}</td>
+          <td>{% if row.has_alarm %}<span class="bad">{{ row.verdict or "—" }}</span>{% else %}{{ row.verdict or "—" }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </main>
+  <script>
+    document.querySelectorAll("form[data-busy]").forEach(function (form) {
+      form.addEventListener("submit", function () {
+        var button = form.querySelector("button[type=submit]");
+        if (!button || button.disabled) {
+          return false;
+        }
+        button.disabled = true;
+        button.textContent = form.getAttribute("data-busy") || "Working…";
+      });
+    });
+    var ALARM_NOTES = {
+      {% for alarm in alarm_rows %}
+      {{ alarm.key | tojson }}: {{ alarm.mitigations | tojson }}{% if not loop.last %},{% endif %}
+      {% endfor %}
+    };
+    var modal = document.getElementById("mitigation-modal");
+    var modalTitle = document.getElementById("modal-title");
+    var modalNotes = document.getElementById("modal-notes");
+    var modalKey = document.getElementById("modal-key");
+    var addHeading = document.getElementById("add-note-heading");
+    function friendlyTime(iso) {
+      if (!iso) {
+        return "";
+      }
+      var parsed = new Date(iso);
+      if (isNaN(parsed.getTime())) {
+        return iso;
+      }
+      var seconds = Math.round((Date.now() - parsed.getTime()) / 1000);
+      if (seconds < 0) {
+        seconds = 0;
+      }
+      var relative;
+      if (seconds < 15) {
+        relative = "just now";
+      } else if (seconds < 60) {
+        relative = seconds + "s ago";
+      } else if (seconds < 3600) {
+        var mins = Math.floor(seconds / 60);
+        relative = mins === 1 ? "1 min ago" : mins + " mins ago";
+      } else if (seconds < 172800) {
+        var hours = Math.floor(seconds / 3600);
+        relative = hours === 1 ? "1 hour ago" : hours + " hours ago";
+      } else {
+        var days = Math.floor(seconds / 86400);
+        relative = days === 1 ? "1 day ago" : days + " days ago";
+      }
+      return relative + " · " + parsed.toLocaleString(undefined, {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+    function openMitigation(row) {
+        var key = row.getAttribute("data-key") || "";
+        modalKey.value = key;
+        modalTitle.textContent = row.getAttribute("data-title") || "Mitigation notes";
+        modalNotes.innerHTML = "";
+        var notes = ALARM_NOTES[key] || [];
+        if (!notes.length) {
+          var empty = document.createElement("li");
+          empty.className = "meta";
+          empty.textContent = "No mitigation notes yet.";
+          modalNotes.appendChild(empty);
+          addHeading.textContent = "Add a note";
+        } else {
+          notes.forEach(function (item) {
+            var li = document.createElement("li");
+            li.innerHTML = "<strong></strong><div class='meta'></div>";
+            li.querySelector("strong").textContent = item.note || "";
+            li.querySelector(".meta").textContent = (item.acked_by || "") + " · " + friendlyTime(item.acked_at);
+            modalNotes.appendChild(li);
+          });
+          addHeading.textContent = "Add another note";
+        }
+        if (modal.showModal) {
+          modal.showModal();
+        }
+    }
+    document.querySelectorAll("tr.alarm-open").forEach(function (row) {
+      row.addEventListener("click", function () {
+        openMitigation(row);
+      });
+    });
+    document.getElementById("modal-close").addEventListener("click", function () {
+      modal.close();
+    });
+  </script>
+</body>
+</html>
